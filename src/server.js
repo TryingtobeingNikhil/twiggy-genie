@@ -188,7 +188,7 @@ export async function startServer({
     }
     sendUpdates();
     const interval = setInterval(sendUpdates, 1000);
-    const ping = setInterval(() => { if (!res.destroyed) res.write(': heartbeat\n\n'); }, 15000);
+    const ping = setInterval(() => send('heartbeat', {}), 4000);
     liveStreams.add(res);
     res.once('close', () => { clearInterval(interval); clearInterval(ping); liveStreams.delete(res); });
   });

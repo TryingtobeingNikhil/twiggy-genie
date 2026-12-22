@@ -34,7 +34,7 @@ Genie asks one question when it has too little information to search, when a car
 
 The optional model uses a single structured function call to extract a dish or cuisine search hint from the user's current message. Tool side effects, user profile safety, quote acceptance, high-spend approval and final checkout use code. Restaurant descriptions are omitted entirely, from both the request to the model and external tool results.
 
-The frontend receives chat text chunks and tool lifecycle events. It refreshes the cart on tool changes and subscribes to order events. Previously placed dishes are available through “my usual.” Past order history can suggest a dish while the current profile and availability still govern the cart.
+The frontend receives chat text chunks and tool lifecycle events. It refreshes the cart on tool changes and subscribes to order events. The browser refreshes order status over REST if the event stream stalls. Previously placed dishes are available through “my usual.” Past order history can suggest a dish while the current profile and availability still govern the cart.
 
 ## Order simulator and hosting
 

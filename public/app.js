@@ -18,7 +18,7 @@ const orderStatus = {
 };
 const initialProfile = { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 };
 const state = { user: null, profile: initialProfile, cart: null, busy: false, tab: 'chat', accountTab: 'profile',
-  orders: new Map(), watched: new Set(), orderMessages: new Map(), feed: null };
+  orders: new Map(), watched: new Set(), orderMessages: new Map(), feed: null, feedTimer: null };
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -160,12 +160,31 @@ function recordOrder(order, chatWatch = false) {
   }
 }
 
-function connectOrderFeed() {
+function stopOrderFeed() {
   state.feed?.close();
+  clearInterval(state.feedTimer);
+  state.feed = null;
+}
+
+function connectOrderFeed() {
+  stopOrderFeed();
   if (!state.user) return;
   const feed = new EventSource('/api/order-events');
-  feed.addEventListener('order', (event) => recordOrder(JSON.parse(event.data)));
   state.feed = feed;
+  let lastActivity = Date.now();
+  feed.addEventListener('heartbeat', () => { lastActivity = Date.now(); });
+  feed.addEventListener('order', (event) => {
+    lastActivity = Date.now();
+    recordOrder(JSON.parse(event.data));
+  });
+  state.feedTimer = setInterval(async () => {
+    const tracking = [...state.watched].some((id) => !['DELIVERED', 'CANCELLED'].includes(state.orders.get(id)?.status));
+    if ((state.tab !== 'orders' && !tracking) || Date.now() - lastActivity < 6500) return;
+    try {
+      const { orders } = await api('/orders');
+      if (state.feed === feed) orders.forEach((order) => recordOrder(order));
+    } catch { /* The next stream event or refresh can recover a temporary network failure. */ }
+  }, 2500);
 }
 
 async function ensureSession() {
@@ -447,7 +466,7 @@ byId('logout').addEventListener('click', async () => {
   if (state.busy) return;
   try {
     await api('/auth/logout', { method: 'POST' });
-    state.feed?.close();
+    stopOrderFeed();
     showUser(null);
     resetConversation();
     showTab('chat');
