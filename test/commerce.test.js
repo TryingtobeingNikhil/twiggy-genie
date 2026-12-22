@@ -95,6 +95,10 @@ test('search applies cuisine, diet, allergen, rating, price, and distance-based 
   const nearby = await setup(t, { allergens: ['GLUTEN'], lat: openRestaurant.lat, lng: openRestaurant.lng });
   const distant = await setup(t, { lat: 12.9, lng: 77.5 });
   const nearMenu = await nearby.call('get_menu', { restaurant_id: 'R001' });
+  assert.equal(nearMenu.dishes.length, 25);
+  assert.equal(nearMenu.dishes.find((dish) => dish.id === 'D0013').spice_level, 0);
+  const zeroSpiceMenu = await nearby.call('get_menu', { restaurant_id: 'R001', max_spice_level: 0 });
+  assert.deepEqual(zeroSpiceMenu.dishes.map(({ id }) => id), ['D0013']);
   const farMenu = await distant.call('get_menu', { restaurant_id: 'R001' });
   const item = ({ dishes }) => dishes.find((dish) => dish.id === firstDish.id);
   assert.equal(item(nearMenu).eta_minutes, firstDish.prep_minutes + 3);
@@ -217,5 +221,8 @@ test('Genie asks one question, edits quantities and swaps, and requires fresh ap
   assert.equal((await chat(token, 'review order')).outcome, 'preview');
   assert.equal((await chat(token, 'yes')).outcome, 'placed');
   assert.equal((await chat(token, 'yes')).outcome, 'clarify');
-  assert.equal((await json('/api/orders', { token })).result.orders.length, 1);
+  assert.equal((await chat(token, "Don't cancel my order")).outcome, 'declined');
+  const orders = (await json('/api/orders', { token })).result.orders;
+  assert.equal(orders.length, 1);
+  assert.notEqual(orders[0].status, 'CANCELLED');
 });

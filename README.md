@@ -73,7 +73,7 @@ The runner creates 40 fresh users, sends the provided messages through the chat 
 | Unexpected failures | 0 |
 | Constraint violations | 0 |
 | Mean MCP tool calls per case, across all follow-ups | 2.43 |
-| Mean / p95 latency per case | 21.1 ms / 46.1 ms |
+| Mean / p95 latency per case | 21.2 ms / 45.0 ms |
 | Mean model API cost | US$0 |
 
 Latency covers local HTTP, tool calls, evaluation checks, and scripted follow-ups on an in-memory database. The published run used no model provider. The app reports provider token usage when a model is enabled and estimates cost only when both price rates are configured.

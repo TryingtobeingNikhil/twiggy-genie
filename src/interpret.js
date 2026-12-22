@@ -76,7 +76,9 @@ export function interpret(message) {
   const spicy = !mild && /\b(?:spicy|fiery|hot and spicy|teekha|tikha)\b/.test(text);
   const quantity = readCount(count);
   const meatOrEggRequest = dishQuery && /\b(?:chicken|mutton|prawn|fish|crab|egg)\b/.test(dishQuery);
-  const orderAction = text.match(/\b(?:cancel|track|status)(?:\s+(?:order|my order|latest order))?\b/)?.[0].split(' ')[0];
+  const cancelOrder = /^(?:(?:can|could|would) you )?(?:please )?cancel(?: (?:my |the |this |latest |last )?(?:order|tw))?\b/.test(text);
+  const orderAction = cancelOrder ? 'cancel'
+    : /\b(?:track|status)\b.*\b(?:order|tw)\b|\border status\b|^track$/.test(text) ? 'track' : undefined;
   const orderId = message.match(/\bTW-[0-9a-f-]{36}\b/i)?.[0];
   const editCount = text.match(new RegExp('^(?:make it|make that|change (?:it|that|quantity) to|set (?:it|quantity) to) (' + countPattern + ')\\b'))?.[1];
   const swap = /\b(?:swap|replace|switch)\b/.test(text);

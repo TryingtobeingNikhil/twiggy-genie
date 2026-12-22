@@ -164,9 +164,9 @@ try {
 
   const total = samples.length;
   const count = (status) => samples.filter((sample) => sample.status === status).length;
-  const mean = (key) => {
+  const mean = (key, precision = 3) => {
     const valid = samples.map((sample) => sample[key]).filter((value) => typeof value === 'number');
-    return valid.length ? Number((valid.reduce((a, b) => a + b, 0) / valid.length).toFixed(3)) : null;
+    return valid.length ? Number((valid.reduce((a, b) => a + b, 0) / valid.length).toFixed(precision)) : null;
   };
   const latency = samples.map((s) => s.latencyMs).filter((n) => n !== null).sort((a, b) => a - b);
   const summary = {
@@ -177,7 +177,7 @@ try {
     constraintViolations: samples.reduce((n, sample) => n + sample.violations.length, 0),
     averageToolCalls: mean('toolCalls'), averageLatencyMs: mean('latencyMs'),
     p95LatencyMs: latency.length ? Number(latency[Math.ceil(latency.length * 0.95) - 1].toFixed(3)) : null,
-    averageModelCostUsd: samples.some((sample) => sample.costUsd === null) ? null : mean('costUsd'),
+    averageModelCostUsd: samples.some((sample) => sample.costUsd === null) ? null : mean('costUsd', 9),
   };
   if (process.argv.includes('--json')) console.log(JSON.stringify({ summary, samples }, null, 2));
   else {

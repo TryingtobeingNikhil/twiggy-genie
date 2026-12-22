@@ -111,7 +111,7 @@ export function listMenu(catalog, restaurant, profile, filters) {
       && dish.price >= (filters.min_price ?? 0)
       && dish.rating >= (filters.min_dish_rating ?? 0)
       && dish.eta_minutes <= (filters.max_eta_minutes ?? Infinity)
-      && dish.spice_level >= (filters.min_spice_level ?? 1)
+      && dish.spice_level >= (filters.min_spice_level ?? 0)
       && dish.spice_level <= (filters.max_spice_level ?? 5))
     .sort((a, b) => b.rating - a.rating || a.price - b.price || a.eta_minutes - b.eta_minutes);
 }

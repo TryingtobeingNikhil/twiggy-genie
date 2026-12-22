@@ -12,7 +12,7 @@ const exclusions = z.array(text).max(25)
     'Unknown allergen. See supported profile allergens.');
 const eta = z.number().int().min(1).max(240);
 const rating = z.number().min(1).max(5);
-const spice = z.number().int().min(1).max(5);
+const spice = z.number().int().min(0).max(5);
 const vegType = z.enum(['veg', 'egg', 'nonveg']);
 
 export const profileInput = z.object({

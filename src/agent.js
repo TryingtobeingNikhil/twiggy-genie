@@ -120,6 +120,9 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
       }
 
       setState({});
+      if (/^(?:please )?(?:do not|don't|never)\s+(?:order|place|cancel|clear|empty|swap|replace|remove|add)\b/i.test(text)) {
+        return outcomes('Okay. I’ll wait for your next request.', 'declined');
+      }
       let intent = interpret(text);
       if (saved.followUp && !intent.editCount && !intent.orderAction) {
         intent = { ...interpret(saved.followUp + ' ' + text), ...Object.fromEntries(Object.entries(intent)
@@ -176,7 +179,7 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
           const target = text.match(/\b(?:for|to|with)\s+(.+)/i)?.[1];
           const targetIntent = target ? interpret(target) : {};
           const maxSpice = intent.maxSpice ? Math.min(intent.maxSpice, line.spice_level - 1) : undefined;
-          if ((!targetIntent.dishQuery && !targetIntent.cuisine && maxSpice === undefined) || maxSpice === 0) {
+          if ((!targetIntent.dishQuery && !targetIntent.cuisine && maxSpice === undefined) || (maxSpice !== undefined && maxSpice < 0)) {
             return outcomes('What would you like instead of ' + line.name + '?', 'clarify');
           }
           const filters = { ...cart.constraints, cuisine: targetIntent.cuisine, dish_query: targetIntent.dishQuery,
@@ -210,6 +213,7 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
           intent.cuisine ??= inference.hint.cuisine;
           intent.specific ||= Boolean(intent.dishQuery || intent.cuisine);
         } catch {
+          usage.costUsd = null;
           emit('notice', { message: 'Genie is using its built-in food search.' });
         }
       }
