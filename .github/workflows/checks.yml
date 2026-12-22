@@ -1,0 +1,28 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dataset
+      - run: npm test
+      - run: npm run eval
+      - run: docker build --tag twiggy-genie-ci .
+      - name: Check container health
+        run: |
+          docker run --rm -d --name twiggy-genie-ci -p 127.0.0.1:3000:3000 twiggy-genie-ci
+          trap 'docker stop twiggy-genie-ci' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:3000/api/health

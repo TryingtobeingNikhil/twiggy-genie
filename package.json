@@ -1,0 +1,25 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "dev": "node --watch --env-file-if-exists=.env src/index.js",
+    "dataset": "node scripts/fetch-dataset.js",
+    "test": "node --test",
+    "eval": "node --env-file-if-exists=.env scripts/eval.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource/dm-serif-display": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "lucide-static": "^1.95.0",
+    "zod": "^4.6.7"
+  }
+}

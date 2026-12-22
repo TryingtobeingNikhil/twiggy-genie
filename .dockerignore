@@ -1,0 +1,7 @@
+.git
+node_modules
+runtime
+twiggy_genie_v1
+.env
+.env.*
+.DS_Store

@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+runtime/
+twiggy_genie_v1/
+.DS_Store
+playwright-report/
