@@ -3,121 +3,125 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#17131f">
-  <meta name="description" content="Order dinner in a conversation with Twiggy Genie.">
-  <title>Genie · Twiggy</title>
+  <meta name="theme-color" content="#f8f8f1">
+  <meta name="description" content="Find and order a meal with Twiggy Genie.">
+  <title>Twiggy Genie</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Sidebar">
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
       <a class="brand" href="/" aria-label="Twiggy Genie home">
-        <span class="brand-icon"><img src="/icons/sparkles.svg" alt=""></span>
-        <span>twiggy<span class="brand-period">.</span><small>GENIE</small></span>
+        <span class="brand-mark"><img src="/icons/utensils.svg" alt=""></span>
+        <span>twiggy<span class="brand-period">.</span></span>
       </a>
-      <nav class="sidebar-nav" aria-label="Main navigation">
-        <button type="button" class="nav-item active" id="chat-nav" aria-current="page"><img src="/icons/message-circle.svg" alt=""> Genie chat</button>
-        <button type="button" class="nav-item" id="orders-nav"><img src="/icons/receipt-text.svg" alt=""> My orders</button>
+      <nav class="top-nav" aria-label="Main navigation">
+        <button type="button" class="nav-item active" id="chat-nav" aria-current="page">Order with Genie</button>
+        <button type="button" class="nav-item" id="orders-nav">My orders</button>
       </nav>
-      <section class="profile-summary" aria-label="Dietary profile">
-        <div class="sidebar-label">YOUR PREFERENCES</div>
-        <div class="preference" id="diet-summary"><img src="/icons/leaf.svg" alt=""><span>Vegetarian</span></div>
-        <div class="preference" id="allergy-summary"><img src="/icons/shield-check.svg" alt=""><span>No allergens set</span></div>
-        <div class="preference" id="budget-summary"><img src="/icons/wallet.svg" alt=""><span>₹500 default budget</span></div>
-      </section>
-      <button type="button" class="account" id="account-btn">
-        <span class="avatar" id="avatar">G</span>
-        <span class="account-text"><strong id="account-name">Guest</strong><small id="account-subtitle">Profile &amp; settings</small></span>
-        <img src="/icons/settings.svg" class="account-gear" alt="">
-      </button>
-    </aside>
+      <div class="header-actions">
+        <button type="button" class="location" id="location-btn" aria-label="Change delivery location">
+          <img src="/icons/map-pin.svg" alt="">
+          <span><small>Deliver to</small><strong id="location-name">Bengaluru</strong></span>
+          <img src="/icons/chevron-down.svg" class="chevron" alt="">
+        </button>
+        <button type="button" id="mobile-cart" class="icon-button mobile-only" aria-label="Open bag" aria-expanded="false" aria-controls="cart-panel">
+          <img src="/icons/shopping-bag.svg" alt=""><span id="nav-cart-count" class="nav-cart-count" hidden>0</span>
+        </button>
+        <button type="button" class="account" id="account-btn" aria-label="Profile and settings">
+          <span class="avatar" id="avatar" aria-hidden="true">G</span>
+          <span id="account-name" class="sr-only">Guest</span>
+        </button>
+      </div>
+    </div>
+  </header>
 
-    <main class="main">
-      <header class="main-header">
-        <div class="page-name">
-          <button type="button" id="mobile-account" class="icon-button mobile-only" aria-label="Profile and settings"><img src="/icons/user-round.svg" alt=""></button>
-          <span class="header-icon"><img src="/icons/sparkles.svg" alt=""></span>
-          <div><strong id="page-title">Genie</strong><small>Your food ordering assistant</small></div>
-        </div>
-        <div class="header-actions">
-          <button type="button" class="location" id="location-btn"><img src="/icons/map-pin.svg" alt=""><span id="location-name">Bengaluru</span><img src="/icons/chevron-down.svg" class="chevron" alt=""></button>
-          <button type="button" id="mobile-orders" class="icon-button mobile-only" aria-label="My orders"><img src="/icons/receipt-text.svg" alt=""></button>
-          <button type="button" id="mobile-cart" class="icon-button mobile-only" aria-label="Open cart" aria-expanded="false"><img src="/icons/shopping-bag.svg" alt=""></button>
-        </div>
-      </header>
-
+  <div class="workspace">
+    <main class="main" id="main">
       <div id="chat-panel" class="chat-panel">
         <div class="chat-scroll" id="chat-scroll">
-          <div class="chat-wrap">
-            <div id="welcome">
-              <section class="hero" aria-labelledby="hero-title">
-                <div class="hero-content">
-                  <div class="hero-kicker"><img src="/icons/sparkles.svg" alt=""> ORDER WITH GENIE</div>
-                  <h1 id="hero-title">What are you<br><em>craving?</em></h1>
-                  <p>Tell me what sounds good.<br>I’ll find it, build your cart, and let you review.</p>
-                </div>
-              </section>
-              <section class="suggestions" aria-labelledby="suggestions-title">
-                <h2 id="suggestions-title">Try asking Genie</h2>
-                <div class="prompt-grid">
-                  <button type="button" class="prompt" data-prompt="Order something spicy under ₹300 that arrives in 30 minutes">
-                    <span class="prompt-icon heat"><img src="/icons/flame.svg" alt=""></span><span><strong>Spicy under ₹300</strong><small>Ready in 30 minutes</small></span><img class="prompt-action" src="/icons/plus.svg" alt="">
-                  </button>
-                  <button type="button" class="prompt" data-prompt="Find me a light Jain lunch">
-                    <span class="prompt-icon green"><img src="/icons/leaf.svg" alt=""></span><span><strong>Light Jain lunch</strong><small>Based on your diet</small></span><img class="prompt-action" src="/icons/plus.svg" alt="">
-                  </button>
-                  <button type="button" class="prompt" data-prompt="Find a dessert under ₹150 with no tree nuts">
-                    <span class="prompt-icon sweet"><img src="/icons/ice-cream-cone.svg" alt=""></span><span><strong>Something sweet</strong><small>Under ₹150, no tree nuts</small></span><img class="prompt-action" src="/icons/plus.svg" alt="">
-                  </button>
-                  <button type="button" class="prompt" data-prompt="What is my usual?">
-                    <span class="prompt-icon warm"><img src="/icons/history.svg" alt=""></span><span><strong>My usual</strong><small>From a past order</small></span><img class="prompt-action" src="/icons/plus.svg" alt="">
-                  </button>
-                </div>
-              </section>
-            </div>
-            <section id="messages" class="messages" aria-label="Conversation" aria-live="polite"></section>
+          <div id="welcome">
+            <section class="hero" aria-labelledby="hero-title">
+              <div class="hero-content">
+                <h1 id="hero-title">What sounds good today?</h1>
+                <p>Tell Genie what you’re craving, what to skip, and when you want it.</p>
+              </div>
+              <div class="hero-photo"><img src="/assets/dosa-counter.jpg" alt="" fetchpriority="high"></div>
+            </section>
           </div>
+          <section id="messages" class="messages" aria-label="Conversation" aria-live="polite"></section>
         </div>
+
         <div class="compose-dock">
           <form id="chat-form" class="composer">
             <label class="sr-only" for="message">Message Genie</label>
-            <textarea id="message" rows="1" maxlength="1200" placeholder="Ask Genie for something to eat…"></textarea>
-            <button class="send" id="send-btn" type="submit" aria-label="Send message"><img src="/icons/send.svg" alt=""></button>
+            <textarea id="message" rows="1" maxlength="1200" placeholder="What are you craving?"></textarea>
+            <button class="send" id="send-btn" type="submit" aria-label="Send message"><span>Send</span><img src="/icons/arrow-up.svg" alt=""></button>
           </form>
-          <div class="compose-note"><img src="/icons/shield-check.svg" alt=""> Genie checks your preferences and asks before placing an order.</div>
+          <div class="compose-note"><img src="/icons/shield-check.svg" alt=""> You’ll review your bag before Genie places an order.</div>
         </div>
+
+        <section class="suggestions" id="suggestions" aria-labelledby="suggestions-title">
+          <h2 id="suggestions-title">Try asking Genie</h2>
+          <div class="prompt-grid">
+            <button type="button" class="prompt" data-prompt="Order something spicy under ₹300 that arrives in 30 minutes">
+              <span class="prompt-icon heat"><img src="/icons/flame.svg" alt=""></span>
+              <span><strong>Spicy under ₹300</strong><small>Here in 30 minutes</small></span>
+            </button>
+            <button type="button" class="prompt" data-prompt="Find me a light Jain lunch under ₹350">
+              <span class="prompt-icon"><img src="/icons/leaf.svg" alt=""></span>
+              <span><strong>A light Jain lunch</strong><small>Up to ₹350</small></span>
+            </button>
+            <button type="button" class="prompt" data-prompt="Find a dessert under ₹150 with no tree nuts">
+              <span class="prompt-icon"><img src="/icons/ice-cream-cone.svg" alt=""></span>
+              <span><strong>Something sweet</strong><small>Under ₹150, no tree nuts</small></span>
+            </button>
+            <button type="button" class="prompt" data-prompt="What is my usual?">
+              <span class="prompt-icon"><img src="/icons/history.svg" alt=""></span>
+              <span><strong>My usual</strong><small>From a past order</small></span>
+            </button>
+          </div>
+        </section>
       </div>
 
       <section id="orders-panel" class="orders-panel" hidden aria-labelledby="orders-title">
-        <div class="orders-header"><h1 id="orders-title">My orders</h1><p>Track your Twiggy orders here.</p></div>
+        <div class="orders-header"><h1 id="orders-title" tabindex="-1">My orders</h1></div>
         <div id="orders-list"></div>
       </section>
     </main>
 
-    <aside id="cart-panel" class="cart" aria-labelledby="cart-title">
-      <header class="cart-header">
-        <span class="cart-icon"><img src="/icons/shopping-bag.svg" alt=""></span>
-        <div><h2 id="cart-title">Your cart</h2><span id="cart-count">0 items</span></div>
-        <button type="button" id="close-cart" class="icon-button mobile-only" aria-label="Close cart"><img src="/icons/x.svg" alt=""></button>
-      </header>
-      <div class="cart-body" id="cart-body">
-        <div class="cart-empty">
-          <div class="empty-illustration"><img src="/icons/shopping-bag.svg" alt=""><span class="empty-spark">✦</span><span class="empty-spark small">✧</span></div>
-          <strong>Your cart is empty</strong>
-          <p>Tell Genie what you’d like and your picks will show up here.</p>
+    <div class="side-rail">
+      <aside id="cart-panel" class="cart" aria-labelledby="cart-title">
+        <header class="cart-header">
+          <h2 id="cart-title">Your bag</h2>
+          <span id="cart-count" aria-live="polite">0 items</span>
+          <button type="button" id="close-cart" class="icon-button mobile-only" aria-label="Close bag"><img src="/icons/x.svg" alt=""></button>
+        </header>
+        <div class="cart-body" id="cart-body"></div>
+        <div class="cart-footer" id="cart-footer" hidden>
+          <div class="cart-total"><span>Subtotal</span><strong id="cart-total">₹0</strong></div>
+          <button type="button" id="review-btn" class="primary-button" disabled>Review order</button>
         </div>
-      </div>
-      <div class="cart-footer">
-        <div class="cart-total"><span>Subtotal</span><strong id="cart-total">₹0</strong></div>
-        <button type="button" id="review-btn" class="primary-button" disabled><img src="/icons/clipboard-list.svg" alt=""> Review order</button>
-      </div>
-    </aside>
-    <button type="button" id="drawer-scrim" class="drawer-scrim" aria-label="Close cart" hidden></button>
+      </aside>
+
+      <section class="profile-summary" aria-labelledby="preferences-title">
+        <div class="profile-heading">
+          <h2 id="preferences-title">Food preferences</h2>
+          <button type="button" id="edit-preferences" class="text-button" aria-label="Edit food preferences">Edit</button>
+        </div>
+        <dl class="profile-list">
+          <div class="preference"><dt><img src="/icons/leaf.svg" alt=""> Diet</dt><dd id="diet-summary">Vegetarian</dd></div>
+          <div class="preference"><dt><img src="/icons/shield-check.svg" alt=""> Allergens</dt><dd id="allergy-summary">None set</dd></div>
+          <div class="preference"><dt><img src="/icons/wallet.svg" alt=""> Default budget</dt><dd id="budget-summary">₹500</dd></div>
+        </dl>
+      </section>
+    </div>
+    <div id="drawer-scrim" class="drawer-scrim" aria-hidden="true" hidden></div>
   </div>
 
   <dialog id="account-dialog" aria-labelledby="account-title">
-    <div class="dialog-heading"><div><h2 id="account-title">Your profile</h2><p id="account-intro">Set your delivery and food preferences.</p></div><button type="button" class="icon-button" id="close-account" aria-label="Close profile"><img src="/icons/x.svg" alt=""></button></div>
+    <div class="dialog-heading"><div><h2 id="account-title">Your profile</h2><p id="account-intro">Manage your address, diet, and budget.</p></div><button type="button" class="icon-button" id="close-account" aria-label="Close profile"><img src="/icons/x.svg" alt=""></button></div>
     <div id="account-tabs" class="account-tabs">
       <button type="button" data-account-tab="profile" class="selected">Preferences</button>
       <button type="button" data-account-tab="login">Log in</button>

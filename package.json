@@ -14,8 +14,8 @@
     "eval": "node --env-file-if-exists=.env scripts/eval.js"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
     "@fontsource-variable/instrument-sans": "^5.3.1",
-    "@fontsource/dm-serif-display": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",

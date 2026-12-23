@@ -217,7 +217,7 @@ export async function startServer({
   app.use('/font-instrument', express.static(fileURLToPath(new URL(
     '../node_modules/@fontsource-variable/instrument-sans/files', import.meta.url)), { maxAge: '1d' }));
   app.use('/font-serif', express.static(fileURLToPath(new URL(
-    '../node_modules/@fontsource/dm-serif-display/files', import.meta.url)), { maxAge: '1d' }));
+    '../node_modules/@fontsource-variable/fraunces/files', import.meta.url)), { maxAge: '1d' }));
   app.use('/icons', express.static(iconRoot, { fallthrough: false, maxAge: '1d' }));
   app.use(express.static(webRoot, { etag: true }));
   app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found.' } }));

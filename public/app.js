@@ -5,8 +5,8 @@ const allergyNames = { peanut: 'Peanut', tree_nut: 'Tree nut', dairy: 'Dairy', g
 const tools = {
   search_restaurants: ['Search restaurants', 'search'],
   get_menu: ['Check menu', 'utensils'],
-  add_to_cart: ['Update cart', 'shopping-bag'],
-  view_cart: ['Check cart', 'shopping-bag'],
+  add_to_cart: ['Update bag', 'shopping-bag'],
+  view_cart: ['Check bag', 'shopping-bag'],
   preview_order: ['Preview order', 'clipboard-list'],
   place_order: ['Place order', 'circle-check'],
   track_order: ['Track order', 'truck'],
@@ -16,6 +16,8 @@ const orderStatus = {
   PLACED: 'Placed', ACCEPTED: 'Accepted', PREPARING: 'Preparing',
   OUT_FOR_DELIVERY: 'Out for delivery', DELIVERED: 'Delivered', CANCELLED: 'Cancelled',
 };
+const orderStages = Object.keys(orderStatus).filter((status) => status !== 'CANCELLED');
+const compactLayout = matchMedia('(max-width: 930px)');
 const initialProfile = { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 };
 const state = { user: null, profile: initialProfile, cart: null, busy: false, tab: 'chat', accountTab: 'profile',
   orders: new Map(), watched: new Set(), orderMessages: new Map(), feed: null, feedTimer: null };
@@ -53,10 +55,10 @@ function showUser(user) {
   state.user = user;
   state.profile = user?.profile ?? initialProfile;
   byId('location-name').textContent = state.profile.city;
-  byId('diet-summary').querySelector('span').textContent = labels[state.profile.diet];
-  byId('allergy-summary').querySelector('span').textContent = state.profile.allergens.length
-    ? state.profile.allergens.map((item) => allergyNames[item] ?? item).join(', ') : 'No allergens set';
-  byId('budget-summary').querySelector('span').textContent = money(state.profile.budget) + ' default budget';
+  byId('diet-summary').textContent = labels[state.profile.diet];
+  byId('allergy-summary').textContent = state.profile.allergens.length
+    ? state.profile.allergens.map((item) => allergyNames[item] ?? item).join(', ') : 'None set';
+  byId('budget-summary').textContent = money(state.profile.budget);
   const name = user?.email?.split('@')[0] ?? (user ? 'Demo guest' : 'Guest');
   byId('account-name').textContent = name;
   byId('avatar').textContent = name.charAt(0).toUpperCase();
@@ -69,14 +71,21 @@ function renderCart(cart) {
   const total = cart?.total ?? 0;
   byId('cart-count').textContent = count + (count === 1 ? ' item' : ' items');
   byId('cart-total').textContent = money(total);
+  byId('cart-footer').hidden = !count;
+  byId('nav-cart-count').textContent = count > 99 ? '99+' : count;
+  byId('nav-cart-count').hidden = !count;
+  byId('mobile-cart').setAttribute('aria-label', 'Open bag, ' + count + (count === 1 ? ' item' : ' items'));
   byId('review-btn').disabled = !count || state.busy;
   const body = byId('cart-body');
   if (!count) {
     const empty = element('div', 'cart-empty');
-    const graphic = element('div', 'empty-illustration');
-    graphic.append(icon('shopping-bag'), element('span', 'empty-spark', '✦'), element('span', 'empty-spark small', '✧'));
-    empty.append(graphic, element('strong', '', 'Your cart is empty'),
-      element('p', '', 'Tell Genie what you’d like and your picks will show up here.'));
+    const graphic = element('div', 'empty-mark');
+    graphic.append(icon('shopping-bag'));
+    const start = element('button', 'secondary-button', 'Start an order');
+    start.type = 'button';
+    start.addEventListener('click', focusComposer);
+    empty.append(graphic, element('strong', '', 'Your bag is empty'),
+      element('p', '', 'Ask Genie for a meal to get started.'), start);
     body.replaceChildren(empty);
     return;
   }
@@ -85,13 +94,15 @@ function renderCart(cart) {
   const items = cart.items.map((item) => {
     const node = element('article', 'cart-item');
     const metadata = [labels[item.veg_type] ?? (item.veg_type === 'egg' ? 'Contains egg' : item.veg_type),
-      item.jain_friendly ? 'Jain-friendly' : null, item.spice_level + '/5 spice'].filter(Boolean).join(' · ');
-    const price = element('div');
+      item.jain_friendly ? 'Jain-friendly' : null, item.spice_level + '/5 spice'].filter(Boolean).join(', ');
+    const price = element('div', 'cart-line-price');
     price.append(element('span', '', item.quantity + ' × ' + money(item.price)), element('strong', '', money(item.subtotal)));
     node.append(element('strong', '', item.name), element('small', '', metadata), price);
     return node;
   });
-  body.replaceChildren(restaurant, ...items, element('p', 'cart-eta', 'Estimated delivery · ' + cart.eta_minutes + ' min'));
+  const estimate = element('p', 'cart-eta');
+  estimate.append(icon('clock'), document.createTextNode('About ' + cart.eta_minutes + ' min for delivery'));
+  body.replaceChildren(restaurant, ...items, estimate);
 }
 
 function showTab(tab) {
@@ -103,8 +114,6 @@ function showTab(tab) {
     if (active) byId(id).setAttribute('aria-current', 'page');
     else byId(id).removeAttribute('aria-current');
   }
-  byId('page-title').textContent = tab === 'chat' ? 'Genie' : 'Orders';
-  byId('mobile-orders').setAttribute('aria-label', tab === 'chat' ? 'My orders' : 'Genie chat');
   if (tab === 'orders') {
     renderOrders();
     if (state.user) api('/orders').then(({ orders }) => orders.forEach((order) => recordOrder(order))).catch(() => {});
@@ -113,25 +122,47 @@ function showTab(tab) {
   }
 }
 
+function progressOrder(status, container) {
+  const index = orderStages.indexOf(status);
+  if (index === -1) return;
+  const progress = element('ol', 'order-progress');
+  progress.setAttribute('aria-label', 'Order progress');
+  for (const [position, stage] of orderStages.entries()) {
+    const step = element('li', position === index ? 'current' : position < index ? 'complete' : '');
+    if (position === index) step.setAttribute('aria-current', 'step');
+    step.append(element('span', 'sr-only', orderStatus[stage]));
+    progress.append(step);
+  }
+  container.append(progress);
+}
+
 function renderOrders() {
   const container = byId('orders-list');
   const orders = [...state.orders.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
   if (!orders.length) {
-    container.replaceChildren(element('p', 'orders-empty', 'You haven’t placed an order yet.'));
+    const empty = element('div', 'orders-empty');
+    const start = element('button', 'text-button', 'Order with Genie');
+    start.type = 'button';
+    start.addEventListener('click', focusComposer);
+    empty.append(element('strong', '', 'You haven’t placed an order yet.'),
+      element('p', '', 'Once you place an order, you can track it here.'), start);
+    container.replaceChildren(empty);
     return;
   }
   container.replaceChildren(...orders.map((order) => {
     const card = element('article', 'order-list-card');
-    card.append(element('h2', '', order.items[0].restaurant_name),
-      element('p', '', order.items.map((item) => item.quantity + ' × ' + item.name).join(', ') + ' · ' + money(order.total)),
-      element('p', '', order.address), element('div', 'order-status', orderStatus[order.status]));
+    const head = element('div', 'order-list-head');
+    head.append(element('h2', '', order.items[0].restaurant_name), element('span', 'order-status', orderStatus[order.status]));
+    card.append(head, element('p', '', order.items.map((item) => item.quantity + ' × ' + item.name).join(', ')),
+      element('p', '', money(order.total) + '  •  ' + order.address));
+    progressOrder(order.status, card);
     const controls = element('div', 'order-controls');
     const track = element('button', 'text-button', 'Track in chat');
     track.type = 'button';
     track.addEventListener('click', () => sendMessage('Track order ' + order.order_id));
     controls.append(track);
     if (['PLACED', 'ACCEPTED'].includes(order.status)) {
-      const cancel = element('button', 'text-button', 'Cancel order');
+      const cancel = element('button', 'text-button danger', 'Cancel order');
       cancel.type = 'button';
       cancel.addEventListener('click', () => sendMessage('Cancel order ' + order.order_id));
       controls.append(cancel);
@@ -155,7 +186,8 @@ function recordOrder(order, chatWatch = false) {
       state.orderMessages.set(order.order_id, note);
     }
     note.replaceChildren(element('strong', '', orderStatus[order.status]),
-      element('p', '', order.items[0].restaurant_name + ' · ' + money(order.total)));
+      element('p', '', order.items[0].restaurant_name + '  •  ' + money(order.total)));
+    progressOrder(order.status, note);
     if (chatWatch || !state.busy) scrollChat();
   }
 }
@@ -197,7 +229,7 @@ async function ensureSession() {
 function createReply() {
   const section = element('article', 'message-genie');
   const badge = element('span', 'assistant-icon');
-  badge.append(icon('sparkles'));
+  badge.append(icon('utensils'));
   badge.setAttribute('aria-label', 'Genie');
   const content = element('div', 'message-content');
   const trace = element('details', 'tool-trace');
@@ -221,7 +253,7 @@ function updateTrace(reply, data) {
     reply.toolRuns.set(data.run, status);
   }
   reply.trace.hidden = false;
-  reply.summary.textContent = 'Tool activity · ' + reply.toolRuns.size;
+  reply.summary.textContent = 'Tool activity (' + reply.toolRuns.size + ')';
   reply.toolRuns.get(data.run).textContent = { running: 'Working…', done: 'Done', error: 'Couldn’t complete' }[data.status];
 }
 
@@ -230,10 +262,13 @@ function addPreview(reply, preview) {
   card.append(element('strong', '', preview.requires_extra_confirmation ? 'High-value order preview' : 'Order preview'));
   card.append(element('p', 'preview-restaurant', preview.cart.items[0].restaurant_name));
   for (const item of preview.cart.items) {
-    card.append(element('p', '', item.quantity + ' × ' + item.name + ' · ' + money(item.subtotal)));
+    const row = element('p', 'preview-row');
+    row.append(element('span', '', item.quantity + ' × ' + item.name), element('span', '', money(item.subtotal)));
+    card.append(row);
   }
-  card.append(element('p', 'preview-total', 'Total ' + money(preview.cart.total) + ' · ' + preview.cart.eta_minutes + ' min'),
-    element('p', '', 'Deliver to ' + preview.address));
+  const total = element('p', 'preview-row preview-total');
+  total.append(element('span', '', 'Total'), element('span', '', money(preview.cart.total)));
+  card.append(total, element('p', '', 'About ' + preview.cart.eta_minutes + ' min to ' + preview.address));
   reply.content.insertBefore(card, reply.text);
 }
 
@@ -241,8 +276,8 @@ function addConfirmation(reply, result) {
   const labels = { preview: 'Yes, place order', spend: 'Yes, approve spend', offer: 'Yes, preview option' };
   if (!labels[result.outcome]) return;
   const actions = element('div', 'confirm-actions');
-  const yes = element('button', 'confirm', labels[result.outcome]);
-  const no = element('button', '', 'No thanks');
+  const yes = element('button', 'primary-button', labels[result.outcome]);
+  const no = element('button', 'secondary-button', 'No thanks');
   yes.type = no.type = 'button';
   yes.addEventListener('click', () => sendMessage('Yes'));
   no.addEventListener('click', () => sendMessage('No thanks'));
@@ -278,6 +313,9 @@ async function sendMessage(message) {
   byId('send-btn').disabled = true;
   byId('review-btn').disabled = true;
   byId('welcome').hidden = true;
+  byId('suggestions').hidden = true;
+  byId('chat-panel').classList.add('is-active');
+  byId('message').placeholder = 'Message Genie…';
   byId('message').value = '';
   resizeMessage();
   byId('messages').append(element('div', 'message-user', text));
@@ -329,20 +367,36 @@ async function sendMessage(message) {
 function resizeMessage() {
   const field = byId('message');
   field.style.height = 'auto';
-  field.style.height = Math.min(115, field.scrollHeight) + 'px';
+  field.style.height = Math.min(119, field.scrollHeight) + 'px';
+}
+
+function focusComposer() {
+  closeCart();
+  showTab('chat');
+  byId('message').focus();
 }
 
 function openCart() {
-  byId('cart-panel').classList.add('open');
+  const cart = byId('cart-panel');
+  cart.classList.add('open');
+  cart.setAttribute('role', 'dialog');
+  cart.setAttribute('aria-modal', 'true');
   byId('drawer-scrim').hidden = false;
   byId('mobile-cart').setAttribute('aria-expanded', 'true');
+  byId('topbar').inert = byId('main').inert = true;
   byId('close-cart').focus();
 }
 
-function closeCart() {
-  byId('cart-panel').classList.remove('open');
+function closeCart(restoreFocus = false) {
+  const cart = byId('cart-panel');
+  if (!cart.classList.contains('open')) return;
+  cart.classList.remove('open');
+  cart.removeAttribute('role');
+  cart.removeAttribute('aria-modal');
   byId('drawer-scrim').hidden = true;
   byId('mobile-cart').setAttribute('aria-expanded', 'false');
+  byId('topbar').inert = byId('main').inert = false;
+  if (restoreFocus) byId('mobile-cart').focus();
 }
 
 function fillProfile() {
@@ -367,10 +421,11 @@ function accountTab(tab) {
   for (const button of document.querySelectorAll('[data-account-tab]')) button.classList.toggle('selected', button.dataset.accountTab === tab);
 }
 
-function openAccount() {
+function openAccount(event) {
   fillProfile();
   accountTab('profile');
   byId('account-dialog').showModal();
+  if (event.currentTarget.id === 'location-btn') byId('city').focus();
 }
 
 function formProfile() {
@@ -389,6 +444,9 @@ function resetConversation() {
   state.orderMessages.clear();
   byId('messages').replaceChildren();
   byId('welcome').hidden = false;
+  byId('suggestions').hidden = false;
+  byId('chat-panel').classList.remove('is-active');
+  byId('message').placeholder = 'What are you craving?';
   renderCart(null);
 }
 
@@ -406,13 +464,28 @@ byId('message').addEventListener('keydown', (event) => {
 for (const button of document.querySelectorAll('[data-prompt]')) {
   button.addEventListener('click', () => sendMessage(button.dataset.prompt));
 }
-for (const id of ['account-btn', 'mobile-account', 'location-btn']) byId(id).addEventListener('click', openAccount);
+for (const id of ['account-btn', 'edit-preferences', 'location-btn']) byId(id).addEventListener('click', openAccount);
 byId('close-account').addEventListener('click', () => byId('account-dialog').close());
 byId('mobile-cart').addEventListener('click', openCart);
-for (const id of ['close-cart', 'drawer-scrim']) byId(id).addEventListener('click', closeCart);
+for (const id of ['close-cart', 'drawer-scrim']) byId(id).addEventListener('click', () => closeCart(true));
+compactLayout.addEventListener('change', () => { if (!compactLayout.matches) closeCart(); });
+byId('cart-panel').addEventListener('keydown', (event) => {
+  const cart = event.currentTarget;
+  if (!cart.classList.contains('open')) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeCart(true);
+  }
+  if (event.key !== 'Tab') return;
+  const controls = [...cart.querySelectorAll('button:not(:disabled)')].filter((button) => button.getClientRects().length);
+  const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+  if (document.activeElement === boundary) {
+    event.preventDefault();
+    (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+  }
+});
 byId('chat-nav').addEventListener('click', () => showTab('chat'));
 byId('orders-nav').addEventListener('click', () => showTab('orders'));
-byId('mobile-orders').addEventListener('click', () => showTab(state.tab === 'chat' ? 'orders' : 'chat'));
 byId('review-btn').addEventListener('click', () => sendMessage('Review order'));
 byId('city').addEventListener('change', () => { byId('lat').value = ''; byId('lng').value = ''; });
 
@@ -487,4 +560,5 @@ async function restoreSession() {
   } catch { /* A new visitor uses Genie as a guest. */ }
 }
 
+renderCart(null);
 await restoreSession();
