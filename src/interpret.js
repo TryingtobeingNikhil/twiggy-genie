@@ -1,20 +1,26 @@
 import { z } from 'zod';
-import { allergens, normalize, uniqueAllergens } from './catalog.js';
+import { allergens, baseDishName, normalize, uniqueAllergens } from './catalog.js';
 
 const counts = new Map(Object.entries({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }));
 const countPattern = '(?:[0-9]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)';
-const dishNames = [
-  'mysore masala dosa', 'hyderabadi chicken biryani', 'chicken biryani', 'paneer biryani',
-  'egg fried rice', 'veg dum biryani', 'egg biryani', 'mutton biryani', 'shezwan fried rice', 'schezwan fried rice',
-  'veg hakka noodles', 'veg manchurian', 'kung pao chicken', 'chilli paneer', 'chicken kathi roll',
-  'grilled chicken bowl', 'paneer tikka salad', 'millet khichdi', 'quinoa salad', 'sprouts chaat',
-  'paneer butter masala', 'kadai paneer', 'butter chicken', 'chettinad chicken', 'chole bhature',
-  'dal makhani', 'aloo paratha', 'rog an josh', 'rogan josh', 'veg thali', 'jeera rice',
-  'rava upma', 'medu vada', 'idli sambar', 'lemon rice', 'masala dosa', 'pav bhaji',
-  'vada pav', 'pani puri', 'dabeli', 'bhel puri', 'rasmalai', 'fruit custard', 'peanut chikki',
-  'gulab jamun', 'chocolate brownie', 'fish fry', 'crab masala', 'prawn curry',
-  'fried rice', 'biryani', 'noodles', 'paneer', 'dosa', 'paratha', 'thali', 'sambar', 'prawn', 'chicken', 'fish',
-].map((name) => [name, new RegExp('\\b' + name + 's?\\b')]);
+const foodTerms = [
+  'chicken biryani', 'fried rice', 'biryani', 'noodles', 'paneer', 'dosa', 'paratha', 'thali',
+  'sambar', 'prawn', 'chicken', 'fish', 'pizza', 'burger', 'momos', 'pasta', 'sandwich', 'sushi',
+];
+
+export const dishSubstitutions = new Map([
+  ['rajma chawal', { cuisine: 'North Indian', dishes: ['dal makhani', 'chole bhature'] }],
+  ['ice cream', { cuisine: 'Desserts', dishes: ['fruit custard', 'rasmalai'] }],
+  ['kulfi', { cuisine: 'Desserts', dishes: ['rasmalai', 'fruit custard'] }],
+]);
+
+export function createRequestParser(dishes) {
+  const names = new Set([...foodTerms, ...dishSubstitutions.keys()]);
+  for (const { name } of dishes) names.add(normalize(baseDishName(name)));
+  const patterns = [...names].filter(Boolean).sort((a, b) => b.length - a.length)
+    .map((name) => [name, new RegExp('\\b' + name + 's?\\b')]);
+  return (message) => interpret(message, patterns);
+}
 
 const cuisinePatterns = [
   [/\bsouth indian\b/i, 'South Indian'], [/\bnorth indian\b/i, 'North Indian'],
@@ -36,14 +42,41 @@ function readCount(value) {
   return Number(value) || counts.get(value);
 }
 
-function readSearchTerms(message) {
+function explicitDish(text) {
+  const request = text.match(/^(?:please )?(?:(?:i )?(?:want|would like|need|am craving)|craving|order|get me|give me|add|do you have) (.+)$/)?.[1];
+  if (!request) return undefined;
+  const phrase = request.split(/\b(?:under|below|within|with|without|no|that|please|for)\b/)[0]
+    .replace(/^(?:(?:a|an|some|good|the) )+/, '').trim();
+  if (!/^[a-z]+(?: [a-z]+){0,4}$/.test(phrase) || phrase.length > 80
+    || /\b(?:something|anything|food|meal|order|cart|here|lunch|dinner|breakfast|options?|vegetarian|allergic|avoid|spicy|nice|you|help|to)\b/.test(phrase)) {
+    return undefined;
+  }
+  return phrase;
+}
+
+function foodWords(message) {
+  return normalize(message)
+    .replace(/\b(?:biryani|biriyani|briyani)s?\b/g, 'biryani')
+    .replace(/\b(?:shaakahaari|shakahari)\b/g, 'vegetarian')
+    .replace(/\bice ?creams?\b/g, 'ice cream')
+    .replace(/\brajma(?: (?:rice|chaval|chawal))?\b/g, 'rajma chawal')
+    .replace(/\bchole bhatura\b/g, 'chole bhature')
+    .replace(/\bda?al makh(?:a)?ni\b/g, 'dal makhani')
+    .replace(/\b(?:shezwan|schezavan)\b/g, 'schezwan');
+}
+
+function readSearchTerms(message, dishPatterns) {
   const restaurantName = message.match(/\b(?:from|restaurant)\s+(R\d{3}|[a-z][a-z\s.'’&-]*?\s\d{1,3})(?=[,.!?]|\s+(?:in|under|within|whatever|and|no|with)\b|$)/i)?.[1]
     ?? message.match(/\bfrom\s+([A-Z][a-zA-Z.'’& -]+?)(?=[,.!?]|\s+(?:under|within|whatever|and|no|with)\b|$)/)?.[1];
-  const text = normalize(message).replace(/biryanis\b/g, 'biryani').replace(/shaakahaari|shakahari/g, 'vegetarian');
-  const foodText = restaurantName ? text.replace(normalize(restaurantName), '') : text;
-  const dishQuery = dishNames.find(([, pattern]) => pattern.test(foodText))?.[0];
-  const cuisine = dishQuery ? undefined : cuisinePatterns.find(([pattern]) => pattern.test(foodText))?.[1];
-  return { text, dishQuery, restaurantName, cuisine };
+  const text = foodWords(message);
+  const request = message.replace(/\b(?:no|without|avoid|allergic to)\b.*?(?=[,.!?;\n]|\b(?:and )?(?:i )?(?:want|order|get me|find me)\b|$)/gi, ' ');
+  const foodText = (restaurantName ? foodWords(request).replace(foodWords(restaurantName), '') : foodWords(request)).trim();
+  const matches = dishPatterns.filter(([, pattern]) => pattern.test(foodText)).map(([name]) => name);
+  const matchedDish = matches[0];
+  const cuisine = matchedDish ? undefined : cuisinePatterns.find(([pattern]) => pattern.test(foodText))?.[1];
+  const dishQuery = matchedDish ?? (!restaurantName && !cuisine ? explicitDish(foodText) : undefined);
+  const multipleDishes = matches.some((name) => name.includes(' ') && !matchedDish.includes(name));
+  return { text, dishQuery, restaurantName, cuisine, multipleDishes };
 }
 
 function readAllergens(text) {
@@ -60,8 +93,8 @@ function readAllergens(text) {
   return { exclusions: uniqueAllergens(exclusions), unknown };
 }
 
-export function interpret(message) {
-  const { text, dishQuery, restaurantName, cuisine } = readSearchTerms(message);
+function interpret(message, dishPatterns) {
+  const { text, dishQuery, restaurantName, cuisine, multipleDishes } = readSearchTerms(message, dishPatterns);
   const cost = message.match(/\b(?:under|below|max(?:imum)?|upto|up to|budget(?: of| is)?|less than|at most|within)\s*(?:₹|rs\.?|inr)?\s*([\d,]+)\b(?!\s*(?:min(?:ute)?s?\b|pm\b|am\b|people\b))/i)
     ?? message.match(/(?:₹|\brs\.?|\binr)\s*([\d,]+)/i);
   const maxTotal = cost ? Number(cost[1].replaceAll(',', '')) : undefined;
@@ -75,7 +108,6 @@ export function interpret(message) {
   const mild = /\b(?:less spicy|not spicy|no spice|mild|kam teekha|kam tikha)\b/.test(text);
   const spicy = !mild && /\b(?:spicy|fiery|hot and spicy|teekha|tikha)\b/.test(text);
   const quantity = readCount(count);
-  const meatOrEggRequest = dishQuery && /\b(?:chicken|mutton|prawn|fish|crab|egg)\b/.test(dishQuery);
   const cancelOrder = /^(?:(?:can|could|would) you )?(?:please )?cancel(?: (?:my |the |this |latest |last )?(?:order|tw))?\b/.test(text);
   const orderAction = cancelOrder ? 'cancel'
     : /\b(?:track|status)\b.*\b(?:order|tw)\b|\border status\b|^track$/.test(text) ? 'track' : undefined;
@@ -90,12 +122,10 @@ export function interpret(message) {
   return {
     dishQuery, restaurantName, cuisine, quantity, diet, exclusions, unknown, maxTotal,
     maxEta: time ? Number(time[1]) : undefined, minSpice: spicy ? 3 : undefined, maxSpice: mild ? 2 : undefined,
-    editCount: readCount(editCount), swap, clear, remove, view, orderAction, orderId, usual, specific, meatOrEggRequest,
+    editCount: readCount(editCount), swap, clear, remove, view, orderAction, orderId, usual, specific,
     add: /^add\b/.test(text) || /\btoo\b$/.test(text),
-    multiple: /\b(?:plus|and also)\b/.test(text)
-      || new Set(dishNames.filter(([name, pattern]) => name.includes(' ') && pattern.test(text))
-        .map(([name]) => name).filter((name) => !(dishQuery && dishQuery.includes(name)))).size > 0,
-    discoveryOnly: /^(?:show me (?:options|what)|suggest|recommend|find me|what (?:can|should|is|are)|any options)\b/.test(text),
+    multiple: /\b(?:plus|and also)\b/.test(text) || multipleDishes,
+    discoveryOnly: /^(?:show me (?:options|what)|suggest|recommend|find me|do you have|what (?:can|should|is|are)|any options)\b/.test(text),
   };
 }
 

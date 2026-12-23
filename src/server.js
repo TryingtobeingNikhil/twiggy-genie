@@ -5,7 +5,7 @@ import { createAgent } from './agent.js';
 import { allergens, cities, createCatalog } from './catalog.js';
 import { CommerceError, createCommerce } from './commerce.js';
 import { authenticate, createSession, createUser, getUser, hashPassword, openDatabase, tokenDigest, verifyPassword } from './db.js';
-import { createInterpreter } from './interpret.js';
+import { createInterpreter, createRequestParser } from './interpret.js';
 import { registerMcpRoute, tools as mcpTools } from './mcp.js';
 import { loginInput, profileInput, signupInput } from './schemas.js';
 import { z } from 'zod';
@@ -62,7 +62,8 @@ export async function startServer({
   const liveStreams = new Set();
   const allowedMcpOrigins = new Set((process.env.MCP_ALLOWED_ORIGINS ?? '').split(',').map((value) => value.trim()));
   let server;
-  const modelAgent = createAgent({ db, commerce, interpreter,
+  const interpret = createRequestParser(catalog.dishes.values());
+  const modelAgent = createAgent({ db, commerce, interpret, interpreter,
     endpoint: () => 'http://127.0.0.1:' + server.address().port + '/mcp' });
 
   app.disable('x-powered-by');

@@ -1,21 +1,20 @@
-import { normalize } from './catalog.js';
+import { baseDishName, normalize } from './catalog.js';
 import { CommerceError, highValueThreshold } from './commerce.js';
 import { connectMcp, unpackToolResult } from './mcp.js';
-import { interpret, isYes, isNo, knownAllergenForDish } from './interpret.js';
+import { dishSubstitutions, isYes, isNo, knownAllergenForDish } from './interpret.js';
 
 const formatPrice = (value) => '₹' + Number(value).toLocaleString('en-IN');
 const outcomes = (text, outcome, details = {}) => ({ text, outcome, ...details });
 const names = (cart) => cart.items.map((item) => item.quantity + ' × ' + item.name).join(', ');
-const withoutVariant = (name) => name.replace(/\s*\([^)]*\)$/, '');
 const pickLine = (cart, message) => {
   if (cart.items.length === 1) return cart.items[0];
   const text = normalize(message);
-  const matching = cart.items.filter((item) => normalize(withoutVariant(item.name)).split(' ')
+  const matching = cart.items.filter((item) => normalize(baseDishName(item.name)).split(' ')
     .some((word) => word.length > 3 && new RegExp('\\b' + word + '\\b').test(text)));
   return matching.length === 1 ? matching[0] : undefined;
 };
 
-export function createAgent({ db, commerce, endpoint, interpreter }) {
+export function createAgent({ db, commerce, endpoint, interpret, interpreter }) {
   const readState = db.prepare('SELECT state FROM chat_state WHERE user_id = ?');
   const writeState = db.prepare(`INSERT INTO chat_state VALUES (?, ?) ON CONFLICT(user_id)
     DO UPDATE SET state = excluded.state`);
@@ -124,10 +123,6 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
         return outcomes('Okay. I’ll wait for your next request.', 'declined');
       }
       let intent = interpret(text);
-      if (saved.followUp && !intent.editCount && !intent.orderAction) {
-        intent = { ...interpret(saved.followUp + ' ' + text), ...Object.fromEntries(Object.entries(intent)
-          .filter(([key, value]) => value !== undefined && !['specific', 'exclusions', 'multiple'].includes(key))) };
-      }
       if (intent.orderAction) {
         const orderId = intent.orderId ?? commerce.listOrders(user)[0]?.order_id;
         if (!orderId) return outcomes('Which order would you like to check? You can share its order ID.', 'clarify');
@@ -189,7 +184,7 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
             exclude_allergens: [...new Set([...cart.constraints.exclude_allergens ?? [], ...intent.exclusions])],
           };
           const candidate = (await findDishes(filters, undefined, line.restaurant_id))
-            .find((dish) => withoutVariant(dish.name) !== withoutVariant(line.name));
+            .find((dish) => baseDishName(dish.name) !== baseDishName(line.name));
           if (!candidate) return outcomes('This restaurant has no matching swap within your limits. Which other dish would you like?', 'unavailable');
           const updated = await call('add_to_cart', { ...cartArgs(candidate, line.quantity,
             { ...filters, max_total: intent.maxTotal ?? cart.constraints.max_total }, 'replace', line.id),
@@ -199,7 +194,7 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
         if (intent.usual) {
           const previous = commerce.listOrders(user).find((order) => order.status !== 'CANCELLED')?.items[0];
           if (!previous) return outcomes('What kind of food would you like for your first order?', 'clarify');
-          intent = { ...intent, dishQuery: withoutVariant(previous.name), restaurantId: previous.restaurant_id,
+          intent = { ...intent, dishQuery: baseDishName(previous.name), restaurantId: previous.restaurant_id,
             quantity: previous.quantity, specific: true };
         }
         if (intent.add && cart.items.length) intent = { ...intent, currentCart: cart, restaurantId: cart.items[0].restaurant_id };
@@ -218,7 +213,6 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
         }
       }
       if (!intent.specific || intent.multiple) {
-        if (!intent.multiple && !/^(?:something nice|hi|hello|hey)$/.test(normalize(text))) setState({ followUp: text });
         return outcomes(intent.multiple ? 'Which dish should I start with?' : 'What are you in the mood for, such as biryani, a light meal, or a dessert?', 'clarify');
       }
 
@@ -264,14 +258,19 @@ export function createAgent({ db, commerce, endpoint, interpreter }) {
         return outcomes('I couldn’t find an eligible item there within those limits. Which other restaurant would you like?', 'unavailable');
       }
       if (intent.dishQuery) {
-        const alternativeQuery = intent.dishQuery.includes('paneer') ? 'paneer'
+        const substitute = dishSubstitutions.get(intent.dishQuery);
+        const alternateQuery = intent.dishQuery.includes('paneer') ? 'paneer'
           : intent.dishQuery.includes('chicken') ? 'chicken'
             : intent.dishQuery.includes('biryani') ? 'biryani' : undefined;
-        const keepBudget = intent.maxTotal !== undefined || quantity < 6;
-        const alternateFilters = { ...filters, max_total: keepBudget ? totalBudget : undefined, dish_query: alternativeQuery };
-        const alternatives = await findDishes(alternateFilters);
-        if (alternatives.length) return offer(alternatives[0], quantity, planned,
-          'I couldn’t find ' + intent.dishQuery + ' within those limits.');
+        const nearby = 'I couldn’t find ' + intent.dishQuery + ' in ' + user.profile.city + ' within your limits.';
+        const keepBudget = Boolean(substitute) || intent.maxTotal !== undefined || quantity < 6;
+        const alternateFilters = { ...filters, cuisine: substitute?.cuisine ?? filters.cuisine,
+          max_total: keepBudget ? totalBudget : undefined };
+        for (const query of substitute?.dishes ?? (alternateQuery ? [alternateQuery] : [])) {
+          const alternatives = await findDishes({ ...alternateFilters, dish_query: query });
+          if (alternatives.length) return offer(alternatives[0], quantity, planned, nearby);
+        }
+        return outcomes(nearby + ' What else would you like?', 'unavailable');
       }
       if (exclusions.length && intent.cuisine === 'Chinese') {
         return outcomes('I couldn’t find a Chinese dish that meets your allergen exclusions. Would you like another cuisine?', 'refused');

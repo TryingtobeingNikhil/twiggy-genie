@@ -226,3 +226,36 @@ test('Genie asks one question, edits quantities and swaps, and requires fresh ap
   assert.equal(orders.length, 1);
   assert.notEqual(orders[0].status, 'CANCELLED');
 });
+
+test('Genie searches for specific foods and asks before adding catalogue substitutes', async (t) => {
+  const { token, call } = await setup(t);
+  const rajma = await chat(token, 'rajma chawal');
+  assert.equal(rajma.outcome, 'offer');
+  assert.match(rajma.text, /couldn’t find rajma chawal.*Dal Makhani/i);
+  assert.ok(rajma.frames.some(([event, data]) => event === 'tool' && data.name === 'search_restaurants'));
+
+  const dessert = await chat(token, 'want some good icecream');
+  assert.equal(dessert.outcome, 'offer');
+  assert.match(dessert.text, /couldn’t find ice cream.*Fruit Custard/i);
+  assert.equal((await call('view_cart')).item_count, 0);
+  assert.equal((await chat(token, 'yes')).outcome, 'preview');
+  const cart = await call('view_cart');
+  assert.match(cart.items[0].name, /Fruit Custard/i);
+  assert.equal((await json('/api/orders', { token })).result.orders.length, 0);
+  assert.equal((await chat(token, 'yes')).outcome, 'placed');
+});
+
+test('Genie keeps allergen and budget limits when the requested dish has no match', async (t) => {
+  const { token, call } = await setup(t, { allergens: ['dairy'] });
+  const constrained = await chat(token, 'No peanuts, order ice-cream under ₹120');
+  assert.equal(constrained.outcome, 'unavailable');
+  assert.match(constrained.text, /couldn’t find ice cream/i);
+  const alternative = await chat(token, 'rajma chawal');
+  assert.equal(alternative.outcome, 'offer');
+  assert.match(alternative.text, /Chole Bhature/i);
+  assert.equal((await call('view_cart')).item_count, 0);
+  const unrelated = await chat(token, 'I want a falafel wrap');
+  assert.equal(unrelated.outcome, 'unavailable');
+  assert.match(unrelated.text, /couldn’t find falafel wrap/i);
+  assert.equal((await call('view_cart')).item_count, 0);
+});

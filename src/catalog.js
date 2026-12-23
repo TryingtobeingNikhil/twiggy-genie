@@ -20,6 +20,7 @@ const allergenAliases = {
   shrimp: 'shellfish', crab: 'shellfish', soya: 'soy',
 };
 export const normalize = (value = '') => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const baseDishName = (name) => name.replace(/\s*\((?:regular|large|special|combo)\)$/i, '');
 export const allergenName = (value) => {
   const key = normalize(value).replaceAll(' ', '_');
   return allergenAliases[key] || key;
