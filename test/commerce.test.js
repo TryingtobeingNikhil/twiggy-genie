@@ -38,8 +38,8 @@ async function setup(t, profile = {}) {
   };
 }
 
-async function chat(token, message) {
-  const response = await fetch(instance.url + '/api/chat', {
+async function chat(token, message, url = instance.url) {
+  const response = await fetch(url + '/api/chat', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
   });
@@ -258,4 +258,93 @@ test('Genie keeps allergen and budget limits when the requested dish has no matc
   assert.equal(unrelated.outcome, 'unavailable');
   assert.match(unrelated.text, /couldn’t find falafel wrap/i);
   assert.equal((await call('view_cart')).item_count, 0);
+});
+
+test('Genie remembers a dessert request and offers unseen alternatives before replacing the bag', async (t) => {
+  const { token, call } = await setup(t, { allergens: ['peanut'] });
+  assert.equal((await chat(token, 'need something crazy good sweet')).outcome, 'preview');
+  const original = (await call('view_cart')).items[0];
+  const alternate = await chat(token, 'nahh can you suggest something else ?');
+  assert.equal(alternate.outcome, 'offer');
+  assert.match(alternate.text, /Fruit Custard/i);
+  assert.equal((await call('view_cart')).items[0].id, original.id);
+
+  const third = await chat(token, 'another one?');
+  assert.equal(third.outcome, 'offer');
+  assert.match(third.text, /Gulab Jamun/i);
+  const details = await chat(token, 'how long would it take?');
+  assert.equal(details.outcome, 'detail');
+  assert.match(details.text, /Gulab Jamun.*minutes/i);
+  assert.equal(details.nextAction, 'offer');
+
+  assert.equal((await chat(token, 'yes')).outcome, 'preview');
+  const replacement = (await call('view_cart')).items[0];
+  assert.match(replacement.name, /Gulab Jamun/i);
+  assert.equal((await json('/api/orders', { token })).result.orders.length, 0);
+  assert.equal((await chat(token, 'yes')).outcome, 'placed');
+  assert.equal((await chat(token, 'show my order')).outcome, 'order_status');
+});
+
+test('Genie can use the bag as context and carry comparison and safety limits forward', async (t) => {
+  const { token, call } = await setup(t, { allergens: ['peanut'] });
+  const dessert = await call('search_restaurants', { dish_query: 'rasmalai', max_price: 500 });
+  await call('add_to_cart', { dish_id: dessert.restaurants[0].matching_dishes[0].id });
+  const original = (await call('view_cart')).items[0];
+  const cheaper = await chat(token, 'find me something cheaper');
+  assert.equal(cheaper.outcome, 'offer');
+  const amount = Number(cheaper.text.match(/would cost ₹([\d,]+)/)?.[1].replaceAll(',', ''));
+  assert.ok(amount < original.price);
+
+  const dairyFree = await chat(token, 'no dairy please');
+  assert.equal(dairyFree.outcome, 'unavailable');
+  const stillDairyFree = await chat(token, 'what else then?');
+  assert.equal(stillDairyFree.outcome, 'unavailable');
+  assert.equal((await call('view_cart')).items[0].id, original.id);
+  assert.equal((await chat(token, 'yeah')).outcome, 'clarify');
+  assert.equal((await json('/api/orders', { token })).result.orders.length, 0);
+});
+
+test('specific menu questions are read-only and unsupported allergens block a recommendation', async (t) => {
+  const { token, call } = await setup(t);
+  const detail = await chat(token, 'how spicy is the Mysore Masala Dosa?');
+  assert.equal(detail.outcome, 'detail');
+  assert.match(detail.text, /Mysore Masala Dosa.*out of 5/i);
+  assert.equal((await chat(token, 'something sweet, I am allergic to banana')).outcome, 'refused');
+  assert.equal((await call('view_cart')).item_count, 0);
+});
+
+test('Genie preserves a meal’s budget and allergen limits when suggesting another option', async (t) => {
+  const { token, call } = await setup(t);
+  assert.equal((await chat(token, 'something sweet under ₹150 with no tree nuts')).outcome, 'preview');
+  const first = (await call('view_cart')).items[0];
+  assert.equal((await chat(token, 'can you show me another dessert?')).outcome, 'offer');
+  const details = await chat(token, 'what’s in it?');
+  assert.equal(details.outcome, 'detail');
+  assert.doesNotMatch(details.text, /tree nut/i);
+  assert.equal((await chat(token, 'yes')).outcome, 'preview');
+  const cart = await call('view_cart');
+  assert.notEqual(cart.items[0].id, first.id);
+  assert.ok(cart.total <= 150);
+  assert.ok(cart.items.every((dish) => !dish.allergens.includes('tree_nut')));
+});
+
+
+test('an optional interpreter can resolve a free-form follow-up without approving checkout', async (t) => {
+  let seenContext;
+  const app = await startServer({ port: 0, dbPath: ':memory:', interpreter: async (_message, context) => {
+    seenContext = context;
+    return { hint: { follow_up: 'alternatives' }, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
+  } });
+  t.after(() => app.close());
+  const response = await fetch(app.url + '/api/eval/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(standardProfile),
+  });
+  const { token } = await response.json();
+  assert.equal((await chat(token, 'Something sweet', app.url)).outcome, 'preview');
+  const result = await chat(token, 'Surprise me with your second pick', app.url);
+  assert.equal(seenContext.cuisine, 'Desserts');
+  assert.match(seenContext.dish, /Rasmalai/i);
+  assert.equal(result.outcome, 'offer');
+  assert.match(result.text, /Fruit Custard/i);
+  assert.ok(!result.frames.some(([event, data]) => event === 'order' || data.name === 'place_order'));
 });

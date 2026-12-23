@@ -274,9 +274,10 @@ function addPreview(reply, preview) {
 
 function addConfirmation(reply, result) {
   const labels = { preview: 'Yes, place order', spend: 'Yes, approve spend', offer: 'Yes, preview option' };
-  if (!labels[result.outcome]) return;
+  const nextAction = result.nextAction ?? result.outcome;
+  if (!labels[nextAction]) return;
   const actions = element('div', 'confirm-actions');
-  const yes = element('button', 'primary-button', labels[result.outcome]);
+  const yes = element('button', 'primary-button', labels[nextAction]);
   const no = element('button', 'secondary-button', 'No thanks');
   yes.type = no.type = 'button';
   yes.addEventListener('click', () => sendMessage('Yes'));

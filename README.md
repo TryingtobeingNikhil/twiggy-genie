@@ -14,6 +14,8 @@ npm start
 
 Open [Genie](http://127.0.0.1:3000). Try **“Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian.”** The guest profile starts in Bengaluru with a ₹500 budget. Use the profile dialog to sign up, log in, or change your address and food preferences. The first guest message starts a disposable demo session.
 
+Try following up with **“What else?”**, **“Something cheaper”**, or **“How long would it take?”** Genie keeps the current meal preferences and asks you to accept a new option before changing your bag.
+
 The dataset command reuses the provided local files or downloads the [official challenge archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip), verifies its release digest, and keeps the original restaurant and dish IDs. The dataset is fetched at setup and the generated database stays local.
 
 ## Connect an MCP client
@@ -72,8 +74,8 @@ The runner creates 40 fresh users, sends the provided messages through the chat 
 | Requests with no catalogue match at their constraints | 2 |
 | Unexpected failures | 0 |
 | Constraint violations | 0 |
-| Mean MCP tool calls per case, across all follow-ups | 2.43 |
-| Mean / p95 latency per case | 21.2 ms / 45.0 ms |
+| Mean MCP tool calls per case, across all follow-ups | 2.50 |
+| Mean / p95 latency per case | 21.8 ms / 52.5 ms |
 | Mean model API cost | US$0 |
 
 Latency covers local HTTP, tool calls, evaluation checks, and scripted follow-ups on an in-memory database. The published run used no model provider. The app reports provider token usage when a model is enabled and estimates cost only when both price rates are configured.
@@ -82,7 +84,7 @@ Latency covers local HTTP, tool calls, evaluation checks, and scripted follow-up
 
 ## Configuration and deployment
 
-The deterministic interpreter works out of the box. To add model tool calling for free-form dish and cuisine interpretation, copy `.env.example` to `.env` and set `GENIE_MODEL`, `GENIE_API_KEY`, and optionally `GENIE_BASE_URL` for an OpenAI-compatible provider. The provider receives the current user message and returns only search hints. The app executes all commerce changes through MCP. [Groq tool-calling documentation](https://console.groq.com/docs/tool-use/local-tool-calling)
+The deterministic interpreter works out of the box. To add model tool calling for free-form dish and cuisine interpretation, copy `.env.example` to `.env` and set `GENIE_MODEL`, `GENIE_API_KEY`, and optionally `GENIE_BASE_URL` for an OpenAI-compatible provider. The provider receives the current message and, for a follow-up, the last meal name and cuisine. It returns a search or read-only conversation hint. The app executes all commerce changes through MCP. [Groq tool-calling documentation](https://console.groq.com/docs/tool-use/local-tool-calling)
 
 ```sh
 docker build -t twiggy-genie .
