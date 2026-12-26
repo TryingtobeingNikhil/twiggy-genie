@@ -97,7 +97,7 @@ docker volume create twiggy-data
 docker run --rm -p 127.0.0.1:3000:3000 -v twiggy-data:/app/runtime twiggy-genie
 ```
 
-Railway can deploy the root Dockerfile using `railway.toml`. Attach a persistent volume at `/app/runtime`, then generate a Railway HTTPS domain pointing at port 3000. Set `TRUST_PROXY=1` and `ENABLE_EVAL_TOKENS=true`. SQLite uses `/app/runtime/twiggy.sqlite`. Railway Free services sleep when idle and wake on request. [Railway public networking](https://docs.railway.com/networking/public-networking) · [Railway volumes](https://docs.railway.com/volumes) · [Railway Free plan](https://docs.railway.com/pricing/free-plan)
+Railway can build the root Dockerfile. Link the CLI to a dedicated project on a Free workspace, install dev dependencies with `npm ci`, then review `railway config plan` before running `railway config apply` and `railway up`. The configuration provisions one service and a persistent volume at `/app/runtime`. SQLite uses `/app/runtime/twiggy.sqlite`. Run `railway domain --port 3000` for the public HTTPS URL. Railway Free services sleep when idle and wake on request. [Railway infrastructure configuration](https://docs.railway.com/infrastructure-as-code) · [Railway Free plan](https://docs.railway.com/pricing/free-plan)
 
 The Render Blueprint uses one instance and a persistent disk on the paid Starter plan. Other Docker hosts can mount a writable volume at `/app/runtime`. Set `TRUST_PROXY` for your proxy chain, keep server-sent event responses unbuffered, and enable evaluator tokens for the demo. `GET /api/health` reports the seed counts. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
 
