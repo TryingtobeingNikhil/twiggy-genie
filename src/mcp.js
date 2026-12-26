@@ -20,7 +20,7 @@ export const tools = {
   },
   add_to_cart: {
     title: 'Update cart', input: addInput, output: cartOutput, action: 'mutateCart',
-    description: 'Add a dish_id and quantity. Use set to change quantity, remove to delete, replace plus replace_dish_id to swap, replace alone to replace the cart, or clear to empty it. Use max_total only for an explicitly requested budget. Pass dietary, allergen, and ETA constraints so the cart can enforce them through checkout.',
+    description: 'Add a dish_id and quantity, or send items with dish_id and quantity for an atomic add or replacement. Use set to change quantity, remove to delete, replace plus replace_dish_id to swap, replace alone to replace the cart, or clear to empty it. Use max_total only for an explicitly requested budget. Pass dietary, allergen, and ETA constraints so the cart can enforce them through checkout.',
   },
   view_cart: {
     title: 'View cart', input: z.object({}), output: cartOutput, action: 'viewCart', readOnly: true,

@@ -132,6 +132,30 @@ export function createCommerce({ db, catalog, now = Date.now, confirmationMs = 3
     db.prepare('DELETE FROM confirmations WHERE user_id = ?').run(userId);
   }
 
+  function updateLine(lines, input, operation) {
+    const dishId = (input.dish_id ?? input.dishId ?? input.item_id).toUpperCase();
+    const dish = catalog.dishes.get(dishId);
+    if (!dish) throw new CommerceError('DISH_NOT_FOUND', 'Dish not found.', 404);
+    const restaurantId = input.restaurant_id ?? input.restaurantId;
+    if (restaurantId && dish.restaurant_id !== restaurantId.toUpperCase()) {
+      throw new CommerceError('DISH_RESTAURANT_MISMATCH', 'Dish does not belong to that restaurant.');
+    }
+    const oldId = (input.replace_dish_id ?? dishId).toUpperCase();
+    const previous = lines.find((line) => line.dish_id === oldId);
+    if ((operation === 'remove' || input.replace_dish_id) && !previous) {
+      throw new CommerceError('ITEM_NOT_IN_CART', 'That dish is missing from your cart.', 404);
+    }
+    const destination = input.replace_dish_id && oldId !== dishId
+      ? lines.find((line) => line.dish_id === dishId) : undefined;
+    const quantity = operation === 'add'
+      ? (input.quantity ?? 1) + (previous?.quantity ?? 0)
+      : (input.quantity ?? previous?.quantity ?? 1) + (destination?.quantity ?? 0);
+    if (quantity > 50) throw new CommerceError('QUANTITY_LIMIT', 'Up to 50 portions of each dish per order.');
+    const updated = lines.filter((line) => line.dish_id !== oldId && line.dish_id !== dishId);
+    if (operation !== 'remove') updated.push({ dish_id: dishId, quantity });
+    return updated;
+  }
+
   function mutateCart(user, input) {
     return transaction(db, () => {
       user = getUser(db, user.id);
@@ -151,27 +175,18 @@ export function createCommerce({ db, catalog, now = Date.now, confirmationMs = 3
           ...(state.limits.exclude_allergens || []), ...input.exclude_allergens,
         ]);
       }
-      if (operation !== 'clear') {
-        const dishId = (input.dish_id ?? input.dishId ?? input.item_id).toUpperCase();
-        const dish = catalog.dishes.get(dishId);
-        if (!dish) throw new CommerceError('DISH_NOT_FOUND', 'Dish not found.', 404);
+      if (input.items) {
         const restaurantId = input.restaurant_id ?? input.restaurantId;
-        if (restaurantId && dish.restaurant_id !== restaurantId.toUpperCase()) {
-          throw new CommerceError('DISH_RESTAURANT_MISMATCH', 'Dish does not belong to that restaurant.');
+        for (const item of input.items) {
+          if (restaurantId && item.restaurant_id && restaurantId.toUpperCase() !== item.restaurant_id.toUpperCase()) {
+            throw new CommerceError('DISH_RESTAURANT_MISMATCH', 'Batch items must belong to the specified restaurant.');
+          }
+          state.lines = updateLine(state.lines, {
+            ...item, restaurant_id: restaurantId ?? item.restaurant_id,
+          }, 'add');
         }
-        const oldId = (input.replace_dish_id ?? dishId).toUpperCase();
-        const previous = state.lines.find((line) => line.dish_id === oldId);
-        if ((operation === 'remove' || input.replace_dish_id) && !previous) {
-          throw new CommerceError('ITEM_NOT_IN_CART', 'That dish is missing from your cart.', 404);
-        }
-        const destination = input.replace_dish_id && oldId !== dishId
-          ? state.lines.find((line) => line.dish_id === dishId) : undefined;
-        const quantity = operation === 'add'
-          ? (input.quantity ?? 1) + (previous?.quantity ?? 0)
-          : (input.quantity ?? previous?.quantity ?? 1) + (destination?.quantity ?? 0);
-        if (quantity > 50) throw new CommerceError('QUANTITY_LIMIT', 'Up to 50 portions of each dish per order.');
-        state.lines = state.lines.filter((line) => line.dish_id !== oldId && line.dish_id !== dishId);
-        if (operation !== 'remove') state.lines.push({ dish_id: dishId, quantity });
+      } else if (operation !== 'clear') {
+        state.lines = updateLine(state.lines, input, operation);
       }
       if (!state.lines.length) state.limits = {};
       const view = cartView(user, state);

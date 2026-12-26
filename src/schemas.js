@@ -72,8 +72,13 @@ export const addInput = z.object({
   restaurant_id: id.optional(), restaurantId: id.optional(), quantity: quantity.optional(),
   operation: z.enum(['add', 'set', 'remove', 'replace', 'clear']).optional(),
   replace_dish_id: id.optional(), expected_revision: z.number().int().min(0).optional(),
-}).refine((value) => value.operation === 'clear' || value.dish_id || value.dishId || value.item_id,
-  'dish_id is required.');
+  items: z.array(z.object({ dish_id: id, quantity, restaurant_id: id.optional() })).min(1).max(25).optional(),
+}).refine((value) => {
+  const single = value.dish_id || value.dishId || value.item_id;
+  if (!value.items) return value.operation === 'clear' || Boolean(single);
+  return !single && value.quantity === undefined && !value.replace_dish_id
+    && [undefined, 'add', 'replace'].includes(value.operation);
+}, 'Provide dish_id, use clear, or pass items for a batch add or replacement.');
 
 export const previewInput = z.object({
   confirmation_id: id.optional(), confirmationId: id.optional(),

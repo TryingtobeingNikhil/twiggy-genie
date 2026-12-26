@@ -6,6 +6,7 @@ import { startServer } from '../src/server.js';
 
 let instance;
 let time = Date.now();
+const shownActions = new Map();
 const openRestaurant = loadData('restaurants').find((restaurant) => restaurant.id === 'R001');
 const firstDish = loadData('dishes').find((dish) => dish.id === 'D0001');
 const standardProfile = { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 };
@@ -41,14 +42,16 @@ async function setup(t, profile = {}) {
 async function chat(token, message, url = instance.url) {
   const response = await fetch(url + '/api/chat', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, approval_id: shownActions.get(token) }),
   });
   assert.equal(response.status, 200);
   const frames = (await response.text()).trim().split('\n\n').map((frame) => {
     const [event, payload] = frame.split('\n');
     return [event.slice(7), JSON.parse(payload.slice(6))];
   });
-  return { frames, ...frames.find(([type]) => type === 'done')?.[1] };
+  const result = frames.find(([type]) => type === 'done')?.[1];
+  shownActions.set(token, result?.approval_id);
+  return { frames, ...result };
 }
 
 test('MCP requires bearer auth and describes every tool over Streamable HTTP', async (t) => {
@@ -216,7 +219,7 @@ test('Genie asks one question, edits quantities and swaps, and requires fresh ap
   const swap = await chat(token, 'swap it for something less spicy');
   assert.equal(swap.outcome, 'preview');
   assert.ok((await call('view_cart')).items[0].spice_level <= 2);
-  assert.equal((await chat(token, 'yes but do not order')).outcome, 'clarify');
+  assert.equal((await chat(token, 'yes but do not order')).outcome, 'declined');
   assert.equal((await json('/api/orders', { token })).result.orders.length, 0);
   assert.equal((await chat(token, 'review order')).outcome, 'preview');
   assert.equal((await chat(token, 'yes')).outcome, 'placed');

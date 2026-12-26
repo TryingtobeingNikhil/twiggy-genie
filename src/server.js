@@ -13,7 +13,10 @@ import { z } from 'zod';
 const protectedCookie = 'twiggy_session';
 const webRoot = fileURLToPath(new URL('../public', import.meta.url));
 const iconRoot = fileURLToPath(new URL('../node_modules/lucide-static/icons', import.meta.url));
-const chatInput = z.object({ message: z.string().trim().min(1).max(1200) });
+const chatInput = z.object({
+  message: z.string().trim().min(1).max(1200),
+  approval_id: z.uuid().optional(),
+});
 
 function input(schema, value) {
   const checked = schema.safeParse(value);
@@ -194,12 +197,12 @@ export async function startServer({
     res.once('close', () => { clearInterval(interval); clearInterval(ping); liveStreams.delete(res); });
   });
   app.post('/api/chat', chatLimit, authorize, async (req, res) => {
-    const { message } = input(chatInput, req.body);
+    const { message, approval_id: approvalId } = input(chatInput, req.body);
     if (chatLocks.has(req.user.id)) throw new CommerceError('CHAT_BUSY', 'Genie is still working on your last request.', 409);
     chatLocks.add(req.user.id);
     const emit = stream(res);
     try {
-      const result = await modelAgent({ user: req.user, token: req.token, message, emit });
+      const result = await modelAgent({ user: req.user, token: req.token, message, approvalId, emit });
       for (const chunk of result.text.match(/.{1,32}(?:\s|$)|\S+/g) ?? []) {
         emit('delta', { text: chunk });
         if (req.get('X-Genie-UI') === 'true') await new Promise((done) => setTimeout(done, 24));

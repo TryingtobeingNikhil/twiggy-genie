@@ -20,7 +20,7 @@ const orderStages = Object.keys(orderStatus).filter((status) => status !== 'CANC
 const compactLayout = matchMedia('(max-width: 930px)');
 const initialProfile = { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 };
 const state = { user: null, profile: initialProfile, cart: null, busy: false, tab: 'chat', accountTab: 'profile',
-  orders: new Map(), watched: new Set(), orderMessages: new Map(), feed: null, feedTimer: null };
+  orders: new Map(), watched: new Set(), orderMessages: new Map(), feed: null, feedTimer: null, approvalId: null };
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -273,17 +273,27 @@ function addPreview(reply, preview) {
 }
 
 function addConfirmation(reply, result) {
-  const labels = { preview: 'Yes, place order', spend: 'Yes, approve spend', offer: 'Yes, preview option' };
+  const labels = {
+    preview: 'Yes, place order', spend: 'Yes, approve spend',
+    offer: result.replaces_bag ? 'Replace bag and review' : 'Add to bag and review',
+  };
   const nextAction = result.nextAction ?? result.outcome;
-  if (!labels[nextAction]) return;
+  const id = result.approval_id;
+  if (!id) return;
   const actions = element('div', 'confirm-actions');
-  const yes = element('button', 'primary-button', labels[nextAction]);
-  const no = element('button', 'secondary-button', 'No thanks');
-  yes.type = no.type = 'button';
-  yes.addEventListener('click', () => sendMessage('Yes'));
-  no.addEventListener('click', () => sendMessage('No thanks'));
-  actions.append(yes, no);
-  reply.content.append(actions);
+  function button(label, message, style) {
+    const control = element('button', style, label);
+    control.type = 'button';
+    control.addEventListener('click', () => sendMessage(message, id));
+    actions.append(control);
+  }
+  if (result.options?.length && result.outcome === 'options') {
+    result.options.forEach((option, index) => button('Choose ' + (index + 1), 'Option ' + (index + 1), 'secondary-button'));
+  } else if (labels[nextAction]) {
+    button(labels[nextAction], 'Yes', 'primary-button');
+    button(nextAction === 'offer' ? 'No thanks' : 'Keep in bag', 'No thanks', 'secondary-button');
+  }
+  if (actions.childElementCount) reply.content.append(actions);
 }
 
 async function readStream(response, onEvent) {
@@ -304,9 +314,10 @@ async function readStream(response, onEvent) {
   }
 }
 
-async function sendMessage(message) {
+async function sendMessage(message, approvalId = state.approvalId) {
   const text = message.trim();
   if (!text || state.busy) return;
+  state.approvalId = null;
   for (const actions of document.querySelectorAll('.confirm-actions')) actions.remove();
   showTab('chat');
   closeCart();
@@ -329,7 +340,7 @@ async function sendMessage(message) {
     await ensureSession();
     const response = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Genie-UI': 'true' },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text, approval_id: approvalId ?? undefined }),
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -348,6 +359,7 @@ async function sendMessage(message) {
       if (event === 'done') {
         finish = true;
         reply.text.textContent = data.text;
+        state.approvalId = data.approval_id ?? null;
         addConfirmation(reply, data);
       }
       if (event === 'error') throw new Error(data.message);
@@ -440,6 +452,7 @@ function formProfile() {
 }
 
 function resetConversation() {
+  state.approvalId = null;
   state.orders.clear();
   state.watched.clear();
   state.orderMessages.clear();
@@ -524,6 +537,7 @@ byId('account-form').addEventListener('submit', async (event) => {
     }
     showUser(payload.user);
     renderCart(await api('/cart'));
+    state.approvalId = null;
     for (const actions of document.querySelectorAll('.confirm-actions')) actions.remove();
     connectOrderFeed();
     byId('password').value = '';

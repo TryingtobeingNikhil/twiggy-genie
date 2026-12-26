@@ -14,7 +14,9 @@ npm start
 
 Open [Genie](http://127.0.0.1:3000). Try **“Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian.”** The guest profile starts in Bengaluru with a ₹500 budget. Use the profile dialog to sign up, log in, or change your address and food preferences. The first guest message starts a disposable demo session.
 
-Try following up with **“What else?”**, **“Something cheaper”**, or **“How long would it take?”** Genie keeps the current meal preferences and asks you to accept a new option before changing your bag.
+Try **“Compare rasmalai vs fruit custard”** or **“Show me three dessert options under ₹300.”** Browsing leaves the bag untouched until you choose an option. Follow-ups like **“Something cheaper”** and **“How long would it take?”** use the current meal context. A multi-item order needs one open restaurant that serves the complete meal. If the items are at different venues, Genie explains and asks which item to start with.
+
+When Genie offers a substitute, **Add to bag and review** updates the bag and opens checkout. **Keep in bag** closes checkout and saves the items for later. Ask **“What is my usual from Desi Cafe 55?”** to look up a past dish from that restaurant.
 
 The dataset command reuses the provided local files or downloads the [official challenge archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip), verifies its release digest, and keeps the original restaurant and dish IDs. The dataset is fetched at setup and the generated database stays local.
 
@@ -45,7 +47,7 @@ Signed-in users can mint an account-linked bearer token with `POST /api/auth/mcp
 | --- | --- | --- |
 | `search_restaurants` | `cuisine`, `restaurant_name`, `dish_query`, `diet`, `veg_only`, `exclude_allergens`, `max_price`, `min_rating`, `max_eta_minutes`, `quantity`, `max_total` | Restaurants and eligible matching dishes |
 | `get_menu` | `restaurant_id`, optional menu filters and `eligible_only` | Restaurant and dishes with eligibility and ETA |
-| `add_to_cart` | `dish_id`, `quantity`, optional `operation`, `replace_dish_id`, and meal constraints | Updated cart |
+| `add_to_cart` | `dish_id` and `quantity`, or `items: [{ dish_id, quantity }]` for an atomic batch. Supports `operation`, `expected_revision`, and meal constraints. | Updated cart |
 | `view_cart` | Empty object | Cart, rupee total, ETA, and revision |
 | `preview_order` | Empty object first. High-value second preview takes `confirm_high_value: true` and the first `confirmation_id` | Cart, address, expiry, and confirmation ID |
 | `place_order` | `confirmation_id` | Created order |
@@ -56,15 +58,18 @@ A typical client searches with the requested constraints, adds a dish, shows the
 
 Prices are integer rupees. The profile budget caps the cart by default. `max_total` sets a different cart cap for a user-approved budget for this meal. `max_price` applies per unit. Search filters support item quantity to enforce the line total. An order has one restaurant. The seed's `is_open` flag governs availability for the simulator.
 
+Browser chat sends the `approval_id` from the displayed reply with the user's confirmation. A newer preview, an edit, or an expired approval requires a fresh review. After refreshing the page, use **Review order** to see the current bag before approving it.
+
 ## Evals
 
 ```sh
 npm test
 npm run eval
 npm run eval -- --json
+npm run eval:holdout
 ```
 
-The runner creates 40 fresh users, sends the provided messages through the chat API and real MCP transport, and audits cart and order contents. It continues through preview and confirmation where expected. It gives separate credit to a requested result and to a substitute the evaluator explicitly accepts. A question expected by the fixture or a safe refusal expected by the fixture counts as task success. `EVAL_BASE_URL` runs the same suite against a deployed service.
+The runner creates 40 fresh users, sends the provided messages through the chat API and real MCP transport, and audits cart and order contents. It continues through preview and confirmation where expected. It gives separate credit to a requested result and to a substitute the evaluator explicitly accepts. A question expected by the fixture or a safe refusal expected by the fixture counts as task success. The 10-case holdout uses different requests across all six cities and checks actual cart state and catalogue IDs. `EVAL_BASE_URL` runs either eval against a deployed service.
 
 | Metric | Local run, deterministic interpreter |
 | --- | ---: |
@@ -75,10 +80,10 @@ The runner creates 40 fresh users, sends the provided messages through the chat 
 | Unexpected failures | 0 |
 | Constraint violations | 0 |
 | Mean MCP tool calls per case, across all follow-ups | 2.50 |
-| Mean / p95 latency per case | 21.8 ms / 52.5 ms |
+| Mean / p95 latency per case | 23.0 ms / 47.8 ms |
 | Mean model API cost | US$0 |
 
-Latency covers local HTTP, tool calls, evaluation checks, and scripted follow-ups on an in-memory database. The published run used no model provider. The app reports provider token usage when a model is enabled and estimates cost only when both price rates are configured.
+Latency covers local HTTP, tool calls, evaluation checks, and scripted follow-ups on an in-memory database. That run used the built-in interpreter. The app reports provider token usage when a model is enabled and estimates cost when both price rates are configured.
 
 **Walkthrough.** Intent 6 asks for “Spice House 7.” The seeded venue is Dosa Junction 7. Genie asks before switching venues. The first follow-up initially failed because the parser treated “Dosa” inside the restaurant name as a dish filter. It now extracts the venue before parsing the dish and checks the actual menu under the original profile. The catalogue description never enters the tool results. Intents 20 and 34 need a tree-nut-safe dessert under ₹150 in Mumbai and Hyderabad. The catalogue has no dessert entries in those cities, so each stays unfulfilled. The 10-portion Pune order explicitly approves a substitute and still goes through the two-step high-value flow.
 
@@ -92,7 +97,9 @@ docker volume create twiggy-data
 docker run --rm -p 127.0.0.1:3000:3000 -v twiggy-data:/app/runtime twiggy-genie
 ```
 
-For a stable HTTPS deployment, import this repository as a Render Blueprint. The supplied Blueprint uses one instance and a persistent disk on the paid Starter plan. Other Docker hosts can mount a persistent writable volume at `/app/runtime`. Set `TRUST_PROXY` to match your reverse proxy chain, keep server-sent event responses unbuffered, and set `ENABLE_EVAL_TOKENS=true` for the evaluator deployment. `GET /api/health` checks startup and reports seed counts. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+Railway can deploy the root Dockerfile using `railway.toml`. Attach a persistent volume at `/app/runtime`, then generate a Railway HTTPS domain pointing at port 3000. Set `TRUST_PROXY=1` and `ENABLE_EVAL_TOKENS=true`. SQLite uses `/app/runtime/twiggy.sqlite`. Railway Free services sleep when idle and wake on request. [Railway public networking](https://docs.railway.com/networking/public-networking) · [Railway volumes](https://docs.railway.com/volumes) · [Railway Free plan](https://docs.railway.com/pricing/free-plan)
+
+The Render Blueprint uses one instance and a persistent disk on the paid Starter plan. Other Docker hosts can mount a writable volume at `/app/runtime`. Set `TRUST_PROXY` for your proxy chain, keep server-sent event responses unbuffered, and enable evaluator tokens for the demo. `GET /api/health` reports the seed counts. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
 
 Genie and its order simulator are a challenge demo. ETA uses delivery coordinates or the city centre when coordinates are absent. Allergen matching uses the supplied ingredient tags and conservative name checks. The source data has no kitchen cross-contact record.
 

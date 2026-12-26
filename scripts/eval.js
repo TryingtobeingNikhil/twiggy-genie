@@ -22,8 +22,8 @@ async function request(path, payload, token) {
   return response;
 }
 
-async function turn(token, message) {
-  const raw = await (await request('/api/chat', { message }, token)).text();
+async function turn(token, message, approvalId) {
+  const raw = await (await request('/api/chat', { message, approval_id: approvalId }, token)).text();
   const events = raw.trim().split('\n\n').filter(Boolean).map((frame) => {
     const match = frame.match(/^event: (.+)\ndata: (.+)$/);
     if (!match) throw new Error('Unrecognized chat event');
@@ -69,7 +69,7 @@ async function evaluate(intent) {
   const addTurn = async (message) => {
     const before = (await listOrders()).length;
     if (before) violations.add('order without final approval');
-    const result = await turn(token, message);
+    const result = await turn(token, message, turns.at(-1).approval_id);
     turns.push(result);
     return result;
   };
